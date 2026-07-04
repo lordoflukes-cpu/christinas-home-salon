@@ -1,0 +1,54 @@
+{
+  "name": "trading-suite",
+  "owner": {
+    "name": "lordoflukes-cpu"
+  },
+  "description": "Risk-first, TradingView-centric trading capabilities for Claude — skills, MCP connectors, agents, hooks and workflows for manual and automated trading across VT Markets (CFD) and a UK spread-bet account. Cross-device, cloud-first.",
+  "metadata": {
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "trading-core",
+      "source": "./plugins/trading-core",
+      "description": "Risk sizing, cost model, journaling, regime and health-review + risk-manager agent — the manual+bot foundation. Built (Phase 1).",
+      "version": "0.1.0",
+      "keywords": ["trading", "risk", "journal"]
+    },
+    {
+      "name": "trading-charting",
+      "source": "./plugins/trading-charting",
+      "description": "TradingView/Pine library (parity with the engine), the ts.alert.v1 webhook contract with validation + HMAC + Pine lint, screeners, chart playbooks, and a Strategy-Tester cross-check — the charting-tools MCP. Built (Phase 2).",
+      "version": "0.1.0",
+      "keywords": ["tradingview", "pine", "charting", "screener"]
+    },
+    {
+      "name": "trading-data",
+      "source": "./plugins/trading-data",
+      "description": "Market-data, FRED macro, CFTC COT, economic-calendar/news-window and intermarket — the trading-data MCP + a poller that auto-sets the bridge news-window. Sim-first; FRED real path. Built (Phase 4).",
+      "version": "0.1.0",
+      "keywords": ["data", "fred", "cot", "calendar"]
+    },
+    {
+      "name": "trading-research",
+      "source": "./plugins/trading-research",
+      "description": "Backtesting & validation (walk-forward, Monte-Carlo, parameter-plateau, deflated Sharpe) wrapping the gold-bot engine, exposed as the backtest-engine MCP. Built (Phase 1).",
+      "version": "0.1.0",
+      "keywords": ["backtest", "validation", "research"]
+    },
+    {
+      "name": "trading-bridge",
+      "source": "./plugins/trading-bridge",
+      "description": "Cloud-hosted TradingView-webhook receiver: HMAC verify → idempotency → risk-gate → route (auto-execute or suggest). FastAPI service + bridge-control MCP; stub sinks until Phase 5. The manual+bot junction. Built (Phase 3).",
+      "version": "0.1.0",
+      "keywords": ["webhook", "tradingview", "bridge"]
+    },
+    {
+      "name": "trading-execution",
+      "source": "./plugins/trading-execution",
+      "description": "Venue-abstracted execution (PaperVenue working; VT Markets/MetaApi + IG spread-bet real-path stubs) with Telegram control, kill-switch, reconciliation and UK tax records — the execution MCP + service the bridge routes to. Built (Phase 5).",
+      "version": "0.1.0",
+      "keywords": ["execution", "vtmarkets", "metaapi", "ig", "telegram"]
+    }
+  ]
+}
