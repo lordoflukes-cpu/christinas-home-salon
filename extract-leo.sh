@@ -2,39 +2,30 @@
 # extract-leo.sh — build a standalone Leo app from christinas-home-salon@main.
 #
 # READ-ONLY against this repo: uses `git archive` to pull files out of the
-# `main` ref's history. Never checks out, modifies, or pushes to main, the
-# checkpoint branch, or any other ref here. Does not touch Leo's Supabase data
-# (same project/tables are reused by the new app — nothing to migrate).
+# `main` ref's history in a single pass (handles files and directories
+# correctly). Never checks out, modifies, or pushes to main, the checkpoint
+# branch, or any other ref here. Does not touch Leo's Supabase data.
 #
-# Usage (run from anywhere; needs `git`, `node`, `npm`):
-#   bash extract-leo.sh /path/to/new/leo-checkout
-#
-# Prereq: an empty (or freshly-cloned) target repo, e.g.
-#   git clone https://github.com/lordoflukes-cpu/leo.git /path/to/new/leo-checkout
-#
-# After it finishes: cd into the target, fill .env.local from .env.example,
-# run `npm install && npm run build && npm test`, then commit + push.
+# Usage: bash extract-leo.sh /path/to/new/leo-checkout
+# Prereq: an empty (or freshly-cloned) target repo already exists there.
 
 set -euo pipefail
 
 TARGET="${1:?Usage: bash extract-leo.sh /path/to/new/leo-checkout}"
 SRC_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REF="origin/main"   # verified 2026-07-08: Leo's canonical, current home (NOT the stale branch)
+REF="origin/main"   # verified: Leo's canonical, current home
 
 if [ ! -d "$TARGET/.git" ]; then
   echo "ERROR: $TARGET is not a git repo. Clone the empty 'leo' repo there first." >&2
   exit 1
 fi
 
-echo "== Archiving Leo's files out of ${REF} (read-only) =="
 cd "$SRC_REPO_DIR"
 git rev-parse --verify "$REF" >/dev/null 2>&1 || { echo "ERROR: $REF not fetched. Run: git fetch origin main" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# Exact manifest — kept in lockstep with LEO_EXTRACTION_MANIFEST.md. Whole
-# directories for the big trees; individual files for the rest.
 PATHS=(
   "src/app/leo"
   "src/app/api/leo"
@@ -47,7 +38,6 @@ PATHS=(
   "supabase/functions/leo-push"
   "docs/leo-cloud-sync.md"
   "scripts/gen-leo-icons.mjs"
-  # shared surface Leo depends on (verified bounded set — see manifest)
   "src/components/ui/button.tsx"
   "src/components/ui/card.tsx"
   "src/components/ui/input.tsx"
@@ -65,34 +55,22 @@ PATHS=(
   "src/lib/rate-limit.ts"
 )
 
+echo "== Verifying every path exists on ${REF} =="
 for p in "${PATHS[@]}"; do
-  if git cat-file -e "${REF}:${p}" 2>/dev/null; then
-    # single file
-    mkdir -p "$WORK/$(dirname "$p")"
-    git show "${REF}:${p}" > "$WORK/$p"
-  else
-    # directory — git archive it in, preserving structure
-    mkdir -p "$WORK/$(dirname "$p")"
-    git archive "${REF}" -- "$p" 2>/dev/null | (mkdir -p "$WORK/$(dirname "$p")" && tar -x -C "$WORK/$(dirname "$p")") || {
-      echo "WARN: path not found or empty, skipping: $p" >&2
-    }
-  fi
+  git cat-file -e "${REF}:${p}" 2>/dev/null || { echo "ERROR: missing on ${REF}: ${p}" >&2; exit 1; }
 done
 
-# Leo's tests (individually listed — pattern match, all under tests/unit/leo-*)
+echo "== Archiving Leo's files out of ${REF} (single git archive pass — handles files+dirs correctly) =="
+git archive "${REF}" -- "${PATHS[@]}" | tar -x -C "$WORK"
+
+echo "== Adding Leo's test files =="
 mkdir -p "$WORK/tests/unit"
 git ls-tree -r --name-only "$REF" | grep '^tests/unit/leo-' | while read -r t; do
   git show "${REF}:${t}" > "$WORK/$t"
 done
 
-echo "== Copying into target: $TARGET =="
-mkdir -p "$TARGET/src/app" "$TARGET/src/lib" "$TARGET/src/components" "$TARGET/public" "$TARGET/supabase" "$TARGET/docs" "$TARGET/scripts" "$TARGET/tests/unit"
-cp -R "$WORK/src/." "$TARGET/src/"
-cp -R "$WORK/public/." "$TARGET/public/"
-cp -R "$WORK/supabase/." "$TARGET/supabase/"
-[ -f "$WORK/docs/leo-cloud-sync.md" ] && cp "$WORK/docs/leo-cloud-sync.md" "$TARGET/docs/"
-[ -f "$WORK/scripts/gen-leo-icons.mjs" ] && cp "$WORK/scripts/gen-leo-icons.mjs" "$TARGET/scripts/"
-cp -R "$WORK/tests/." "$TARGET/tests/"
+echo "== Copying into target: $TARGET (exact structure preserved) =="
+cp -R "$WORK/." "$TARGET/"
 
 echo "== Writing root-level config (package.json, tsconfig, tailwind, etc.) =="
 cat > "$TARGET/package.json" <<'PKGJSON'
@@ -234,7 +212,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ROOTLAYOUT
 
-mkdir -p "$TARGET/src/app/leo"
 cat > "$TARGET/src/app/page.tsx" <<'ROOTPAGE'
 import { redirect } from 'next/navigation';
 export default function Home() {
@@ -289,10 +266,18 @@ export default defineConfig({
 VITESTCONFIG
 
 echo ""
+echo "== Sanity check: did Leo's real files land? =="
+if [ -f "$TARGET/src/lib/leo/age.ts" ] && [ -f "$TARGET/src/app/leo/page.tsx" ]; then
+  echo "OK — src/lib/leo/age.ts and src/app/leo/page.tsx are real files."
+else
+  echo "WARNING: expected files missing — extraction may have failed again." >&2
+fi
+
+echo ""
 echo "== Done. Next steps: =="
 echo "  cd $TARGET"
 echo "  cp .env.example .env.local   # fill in the real values (same Supabase project)"
 echo "  npm install"
 echo "  npm run build"
-echo "  npm test          # expect the ~36 Leo tests green"
+echo "  npx vitest run          # expect the ~36 Leo tests green"
 echo "  git add -A && git commit -m 'Import Leo from christinas-home-salon@main' && git push"
